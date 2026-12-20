@@ -726,43 +726,6 @@ for column, number, title, text in how_steps:
             unsafe_allow_html=True
         )
 
-# ---------- Supported classes ----------
-
-st.markdown("""
-<div class="section-title">Supported Fruit Categories</div>
-<div class="section-sub">The model is trained on the following eight classes.</div>
-""", unsafe_allow_html=True)
-
-class_columns = st.columns(4)
-
-class_icons = ["🍎", "🍌", "🍊", "🍑", "🍐", "🍓", "🍒", "🥑"]
-
-for index, name in enumerate(CLASS_NAMES):
-    with class_columns[index % 4]:
-        st.markdown(
-            f"""
-<div class="stat-card" style="margin-bottom:14px;">
-<div style="font-size:30px;">{class_icons[index]}</div>
-<div class="stat-label" style="color:#1E293B; font-weight:600;">{name}</div>
-</div>
-""",
-            unsafe_allow_html=True
-        )
-
-# ---------- Call to action ----------
-
-st.markdown("""
-<div class="cta-box">
-<p class="cta-title">Ready to analyse a fruit?</p>
-<p class="cta-text">
-Scroll down to the Image Acquisition section, upload an image or choose a
-sample, and the full analysis will begin automatically.
-</p>
-</div>
-""", unsafe_allow_html=True)
-
-st.divider()
-
 
 # ============================================================
 # 7. IMAGE ACQUISITION
