@@ -1,41 +1,32 @@
-import streamlit as st
-import numpy as np
-import cv2
+import html
 import joblib
+import cv2
+import numpy as np
 import pandas as pd
-
-from PIL import Image
+import streamlit as st
 from pathlib import Path
+from PIL import Image
 
 
 # ============================================================
-# 1. PAGE CONFIGURATION
+# FruitVision AI — image analysis dashboard
 # ============================================================
-
 st.set_page_config(
-    page_title="FruitVision AI Analysis",
-    page_icon="🍎",
-    layout="wide"
+    page_title="FruitVision AI | Image Analysis",
+    page_icon="🍊",
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-
 MODEL_PATH = BASE_DIR / "models" / "fruit_classification_model.pkl"
 SAMPLE_DIR = BASE_DIR / "sample_images"
-
 IMAGE_SIZE = (128, 128)
 
 CLASS_NAMES = [
-    "Apple 10",
-    "Banana 2",
-    "Orange 2",
-    "Peach 3",
-    "Pear 1",
-    "Strawberry 3",
-    "Cherry 3",
-    "Avocado Black 1"
+    "Apple 10", "Banana 2", "Orange 2", "Peach 3",
+    "Pear 1", "Strawberry 3", "Cherry 3", "Avocado Black 1",
 ]
-
 SAMPLE_FILES = {
     "Apple 10": "Apple_10.png",
     "Banana 2": "Banana_2.png",
@@ -44,1358 +35,522 @@ SAMPLE_FILES = {
     "Pear 1": "Pear_1.png",
     "Strawberry 3": "Strawberry_3.png",
     "Cherry 3": "Cherry_3.png",
-    "Avocado Black 1": "Avocado_Black_1.png"
+    "Avocado Black 1": "Avocado_Black_1.png",
 }
+FRUIT_ICONS = ["🍎", "🍌", "🍊", "🍑", "🍐", "🍓", "🍒", "🥑"]
 
 
 # ============================================================
-# 2. CUSTOM CSS  (LIGHT THEME - SAME TEAL / SLATE PALETTE)
+# Visual system
 # ============================================================
-# Palette
-#   Teal 500  #14B8A6   Teal 600  #0F9488   Teal 300  #38D9C5
-#   Teal tint #E6FAF7   Teal tint #CCF5EE
-#   Slate 50  #F8FAFC   Slate 100 #F1F5F9   Slate 200 #E2E8F0
-#   Slate 300 #CBD5E1   Slate 400 #94A3B8   Slate 600 #475569
-#   Slate 800 #1E293B   Slate 900 #101827
-
-st.markdown("""
-<style>
-
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-
-html, body, [class*="css"], .stApp {
-    font-family: 'Inter', sans-serif;
-}
-
-.stApp {
-    background-color: #F1F5F9;
-    color: #1E293B;
-}
-
-[data-testid="stHeader"] {
-    background-color: #F1F5F9;
-}
-
-[data-testid="stSidebar"] {
-    background-color: #FFFFFF;
-    border-right: 1px solid #E2E8F0;
-}
-
-[data-testid="stSidebar"] > div:first-child {
-    background-color: #FFFFFF;
-}
-
-h1, h2, h3, h4 {
-    color: #0F9488 !important;
-    font-weight: 700 !important;
-}
-
-p, label, span, li {
-    color: #1E293B;
-}
-
-.block-container {
-    padding-top: 1.5rem;
-    padding-bottom: 3rem;
-    max-width: 1200px;
-}
-
-/* Sidebar */
-
-[data-testid="stSidebar"] h1,
-[data-testid="stSidebar"] h2,
-[data-testid="stSidebar"] h3 {
-    color: #0F9488 !important;
-}
-
-[data-testid="stSidebar"] p,
-[data-testid="stSidebar"] label {
-    color: #334155 !important;
-}
-
-hr {
-    border-color: #E2E8F0 !important;
-}
-
-/* ---------- HERO ---------- */
-
-.hero {
-    background: linear-gradient(135deg, #E6FAF7 0%, #CCF5EE 55%, #FFFFFF 100%);
-    border: 1px solid #CCF5EE;
-    border-radius: 20px;
-    padding: 56px 48px;
-    margin-bottom: 28px;
-    box-shadow: 0 10px 30px rgba(20, 184, 166, 0.10);
-}
-
-.hero-badge {
-    display: inline-block;
-    background: #FFFFFF;
-    color: #0F9488;
-    border: 1px solid #99E6DC;
-    border-radius: 999px;
-    padding: 6px 16px;
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: 0.4px;
-    margin-bottom: 18px;
-}
-
-.hero-title {
-    font-size: 52px;
-    font-weight: 800;
-    color: #101827;
-    line-height: 1.1;
-    margin: 0 0 14px 0;
-}
-
-.hero-title span {
-    color: #14B8A6;
-}
-
-.hero-subtitle {
-    font-size: 19px;
-    color: #475569;
-    max-width: 720px;
-    line-height: 1.6;
-    margin: 0;
-}
-
-/* ---------- STATS ---------- */
-
-.stat-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 16px;
-    padding: 22px 18px;
-    text-align: center;
-    box-shadow: 0 2px 10px rgba(16, 24, 39, 0.04);
-}
-
-.stat-number {
-    font-size: 32px;
-    font-weight: 800;
-    color: #14B8A6;
-    line-height: 1.1;
-}
-
-.stat-label {
-    font-size: 13px;
-    color: #64748B;
-    font-weight: 500;
-    margin-top: 6px;
-}
-
-/* ---------- SECTION TITLES ---------- */
-
-.section-title {
-    font-size: 28px;
-    font-weight: 700;
-    color: #101827;
-    margin: 36px 0 6px 0;
-}
-
-.section-sub {
-    font-size: 15px;
-    color: #64748B;
-    margin-bottom: 20px;
-}
-
-/* ---------- FEATURE CARDS ---------- */
-
-.feature-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 16px;
-    padding: 24px;
-    height: 100%;
-    min-height: 170px;
-    transition: all 0.25s ease;
-    box-shadow: 0 2px 10px rgba(16, 24, 39, 0.04);
-}
-
-.feature-card:hover {
-    transform: translateY(-4px);
-    border-color: #14B8A6;
-    box-shadow: 0 12px 28px rgba(20, 184, 166, 0.15);
-}
-
-.feature-icon {
-    width: 46px;
-    height: 46px;
-    border-radius: 12px;
-    background: #E6FAF7;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 22px;
-    margin-bottom: 14px;
-}
-
-.feature-title {
-    font-size: 17px;
-    font-weight: 700;
-    color: #101827;
-    margin-bottom: 6px;
-}
-
-.feature-text {
-    font-size: 14px;
-    color: #64748B;
-    line-height: 1.55;
-}
-
-/* ---------- PIPELINE STEPS ---------- */
-
-.step-card {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 14px;
-    padding: 18px 20px;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 12px;
-}
-
-.step-number {
-    min-width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: #14B8A6;
-    color: #FFFFFF;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 15px;
-}
-
-.step-text {
-    font-size: 15px;
-    font-weight: 600;
-    color: #1E293B;
-}
-
-.step-desc {
-    font-size: 13px;
-    color: #64748B;
-    font-weight: 400;
-}
-
-/* ---------- CTA ---------- */
-
-.cta-box {
-    background: linear-gradient(135deg, #14B8A6 0%, #0F9488 100%);
-    border-radius: 18px;
-    padding: 32px 36px;
-    margin: 36px 0 12px 0;
-    box-shadow: 0 10px 28px rgba(20, 184, 166, 0.25);
-}
-
-.cta-title {
-    color: #FFFFFF !important;
-    font-size: 24px;
-    font-weight: 700;
-    margin: 0 0 6px 0;
-}
-
-.cta-text {
-    color: #E6FAF7 !important;
-    font-size: 15px;
-    margin: 0;
-}
-
-/* ---------- File uploader ---------- */
-
-[data-testid="stFileUploader"] {
-    background-color: #FFFFFF !important;
-    border-radius: 14px;
-    padding: 16px;
-    border: 1.5px dashed #14B8A6;
-}
-
-[data-testid="stFileUploader"] section {
-    background-color: #F8FAFC !important;
-    border-radius: 10px;
-}
-
-[data-testid="stFileUploader"] label,
-[data-testid="stFileUploader"] span,
-[data-testid="stFileUploader"] small,
-[data-testid="stFileUploader"] p {
-    color: #334155 !important;
-}
-
-[data-testid="stFileUploader"] button {
-    background-color: #14B8A6 !important;
-    color: #FFFFFF !important;
-    border: none !important;
-    border-radius: 8px;
-    font-weight: 600;
-}
-
-[data-testid="stFileUploader"] button p {
-    color: #FFFFFF !important;
-}
-
-/* ---------- Buttons ---------- */
-
-div.stButton > button {
-    background-color: #14B8A6;
-    color: #FFFFFF !important;
-    border-radius: 10px;
-    border: none;
-    padding: 10px 24px;
-    font-weight: 600;
-    transition: 0.25s;
-    box-shadow: 0 4px 12px rgba(20, 184, 166, 0.25);
-}
-
-div.stButton > button:hover {
-    background-color: #0F9488;
-    color: #FFFFFF !important;
-    border: none;
-    transform: translateY(-1px);
-}
-
-div.stButton > button p {
-    color: #FFFFFF !important;
-}
-
-div.stDownloadButton > button {
-    background-color: #FFFFFF;
-    color: #0F9488 !important;
-    border-radius: 9px;
-    border: 1.5px solid #14B8A6;
-    font-weight: 600;
-}
-
-div.stDownloadButton > button:hover {
-    background-color: #14B8A6;
-    color: #FFFFFF !important;
-}
-
-div.stDownloadButton > button p {
-    color: inherit !important;
-}
-
-/* ---------- Metrics ---------- */
-
-[data-testid="stMetric"] {
-    background-color: #FFFFFF;
-    padding: 16px;
-    border-radius: 14px;
-    border: 1px solid #E2E8F0;
-    box-shadow: 0 2px 8px rgba(16, 24, 39, 0.04);
-}
-
-[data-testid="stMetricLabel"] {
-    color: #64748B !important;
-}
-
-[data-testid="stMetricValue"] {
-    color: #0F9488 !important;
-}
-
-/* ---------- Inputs ---------- */
-
-[data-baseweb="select"] > div {
-    background-color: #FFFFFF;
-    border-color: #CBD5E1;
-    color: #1E293B;
-}
-
-[data-testid="stRadio"] label {
-    color: #1E293B !important;
-}
-
-[data-testid="stDataFrame"] {
-    border: 1px solid #E2E8F0;
-    border-radius: 12px;
-}
-
-[data-testid="stImage"] img {
-    border-radius: 12px;
-    border: 1px solid #E2E8F0;
-}
-
-[data-testid="stAlert"] {
-    border-radius: 12px;
-}
-
-/* ---------- Footer ---------- */
-
-.footer {
-    text-align: center;
-    color: #64748B;
-    padding: 24px;
-    font-size: 14px;
-    border-top: 1px solid #E2E8F0;
-    margin-top: 20px;
-}
-
-.footer strong {
-    color: #0F9488;
-}
-
-</style>
-""", unsafe_allow_html=True)
+st.markdown(
+    """
+    <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
+
+    :root {
+      --ink: #20342b;
+      --muted: #718078;
+      --green: #2f7657;
+      --green-dark: #1d4b37;
+      --mint: #e8f2e9;
+      --lime: #d7ed9f;
+      --paper: #f5f6ef;
+      --line: #e3e8df;
+      --white: #ffffff;
+    }
+    html, body, [class*="css"], .stApp { font-family: 'DM Sans', sans-serif; }
+    .stApp { background: var(--paper); color: var(--ink); }
+    [data-testid="stHeader"] { background: rgba(245,246,239,.92); }
+    [data-testid="stSidebar"] { background: #19372b; border-right: 1px solid #284a39; }
+    [data-testid="stSidebar"] > div:first-child { background: #19372b; }
+    [data-testid="stSidebar"] p, [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] span, [data-testid="stSidebar"] li { color: #e4eee6 !important; }
+    [data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3 { color: #f2f7ef !important; font-family: 'Manrope', sans-serif; }
+    .block-container { max-width: 1440px; padding-top: 2rem; padding-bottom: 3rem; }
+    h1, h2, h3, h4 { color: var(--ink) !important; font-family: 'Manrope', sans-serif !important; letter-spacing: -.035em; }
+    h2 { margin-top: .25rem !important; }
+    p, label, li { color: var(--ink); }
+    hr { border-color: var(--line) !important; }
+
+    .brand-mark { display:flex; align-items:center; gap:11px; margin:4px 0 6px; }
+    .brand-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:14px; background:#d7ed9f; font-size:22px; }
+    .brand-name { color:#f6faf3; font:800 19px 'Manrope',sans-serif; letter-spacing:-.04em; }
+    .brand-caption { color:#b4c8ba; font-size:12px; margin:0 0 21px 53px; }
+    .side-label { color:#a9c2b0; text-transform:uppercase; font-size:10px; font-weight:700; letter-spacing:.14em; margin:22px 0 9px; }
+    .side-module { display:flex; gap:9px; align-items:center; color:#e4eee6; font-size:12px; padding:6px 0; }
+    .side-dot { width:7px; height:7px; border-radius:50%; background:#93bd72; }
+    .side-note { background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.11); border-radius:13px; padding:12px 13px; color:#e4eee6; font-size:12px; line-height:1.55; }
+    .side-status { display:inline-flex; align-items:center; gap:7px; font-size:12px; color:#dcebdd; }
+    .status-dot { width:8px; height:8px; border-radius:50%; background:#9cda83; box-shadow:0 0 0 4px rgba(156,218,131,.13); }
+
+    .page-kicker { display:inline-flex; align-items:center; gap:8px; padding:6px 11px; border-radius:99px; background:#e9f1e4; color:#456a50; font-size:11px; text-transform:uppercase; letter-spacing:.12em; font-weight:700; }
+    .page-title { font:800 clamp(34px,4vw,48px)/1.08 'Manrope',sans-serif; letter-spacing:-.06em; color:#20342b; margin:15px 0 9px; }
+    .page-title span { color:#4d8c62; }
+    .page-subtitle { max-width:760px; color:#718078; font-size:15px; line-height:1.7; margin:0; }
+    .top-row { display:flex; justify-content:space-between; align-items:center; gap:20px; margin-bottom:22px; }
+    .top-chip { flex:none; padding:10px 14px; border:1px solid var(--line); background:rgba(255,255,255,.75); border-radius:12px; color:#65756b; font-size:12px; }
+
+    .metric-card { background:#fff; border:1px solid var(--line); border-radius:17px; padding:17px 19px; min-height:104px; box-shadow:0 5px 16px rgba(32,52,43,.035); }
+    .metric-label { font-size:11px; text-transform:uppercase; letter-spacing:.1em; color:#859187; font-weight:700; }
+    .metric-value { font:800 25px 'Manrope',sans-serif; letter-spacing:-.045em; color:#264a37; margin-top:8px; }
+    .metric-foot { font-size:11px; color:#849086; margin-top:2px; }
+    .section-heading { display:flex; align-items:center; gap:10px; margin:27px 0 8px; }
+    .section-heading h3 { font:700 19px 'Manrope',sans-serif; margin:0; }
+    .section-heading .section-note { color:#829087; font-size:12px; }
+    .section-mark { display:grid; place-items:center; width:31px; height:31px; border-radius:10px; background:#e5efdf; }
+    .source-card { background:#fff; border:1px solid var(--line); border-radius:18px; padding:19px 21px; box-shadow:0 6px 22px rgba(32,52,43,.035); }
+    .source-title { color:#263a30; font:700 15px 'Manrope',sans-serif; margin:0 0 4px; }
+    .source-help { color:#849087; font-size:12px; margin:0 0 12px; }
+    .result-card { background:#fff; border:1px solid var(--line); border-radius:17px; padding:16px; }
+    .result-label { color:#839087; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; margin:0 0 10px; }
+    .image-meta { color:#738077; font-size:12px; padding-top:8px; }
+    .prediction-card { background:linear-gradient(135deg,#eaf3e5,#f8f6e8); border:1px solid #dce8d5; border-radius:18px; padding:22px; }
+    .prediction-label { font-size:11px; text-transform:uppercase; letter-spacing:.12em; font-weight:700; color:#688065; }
+    .prediction-value { font:800 27px 'Manrope',sans-serif; letter-spacing:-.045em; color:#284d36; margin-top:8px; }
+    .empty-state { background:#fff; border:1px dashed #cbd6c9; border-radius:18px; padding:34px; text-align:center; color:#78857b; }
+    .empty-icon { font-size:34px; margin-bottom:7px; }
+
+    [data-testid="stFileUploader"] { background:#f9faf6; border:1px dashed #a7bba7; border-radius:13px; padding:10px; }
+    [data-testid="stFileUploader"] section { background:#fff; border-radius:10px; }
+    [data-testid="stFileUploader"] p, [data-testid="stFileUploader"] span,
+    [data-testid="stFileUploader"] small, [data-testid="stFileUploader"] label { color:#56665b !important; }
+    [data-baseweb="select"] > div { background:#fff; border-color:#dce4da; border-radius:10px; }
+    [data-testid="stRadio"] label { color:#33473b !important; }
+    .stButton > button, .stDownloadButton > button { border-radius:10px; font-weight:700; transition:.18s ease; }
+    .stButton > button { background:#2f7657; color:#fff; border:1px solid #2f7657; }
+    .stButton > button:hover { background:#245d43; color:#fff; border-color:#245d43; transform:translateY(-1px); }
+    .stDownloadButton > button { background:#fff; color:#2f7657; border:1px solid #cbdacb; }
+    .stDownloadButton > button:hover { background:#edf4e9; color:#245d43; border-color:#9bb99e; }
+    [data-testid="stMetric"] { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; }
+    [data-testid="stMetricLabel"] { color:#758278 !important; }
+    [data-testid="stMetricValue"] { color:#2e694b !important; }
+    [data-testid="stTabs"] [data-baseweb="tab-list"] { gap:8px; border-bottom:1px solid #dfe6dc; }
+    [data-testid="stTabs"] button[role="tab"] { background:transparent; color:#748177; border-radius:9px 9px 0 0; padding:10px 14px; }
+    [data-testid="stTabs"] button[aria-selected="true"] { color:#2f7657; border-bottom:2px solid #2f7657; font-weight:700; }
+    [data-testid="stAlert"] { border-radius:13px; }
+    [data-testid="stImage"] img { border-radius:12px; }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # ============================================================
-# 3. MODEL LOADING
+# Model and image-analysis helpers
 # ============================================================
-
 @st.cache_resource
 def load_model():
-
     if not MODEL_PATH.exists():
         return None, "Model file was not found."
-
     try:
-        loaded_model = joblib.load(MODEL_PATH)
-        return loaded_model, None
-
+        return joblib.load(MODEL_PATH), None
     except Exception as error:
         return None, str(error)
+
+
+def get_class_label(value):
+    if isinstance(value, (str, np.str_)):
+        return str(value)
+    try:
+        index = int(value)
+        if 0 <= index < len(CLASS_NAMES):
+            return CLASS_NAMES[index]
+    except (ValueError, TypeError):
+        pass
+    return str(value)
+
+
+def extract_features(image):
+    gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
+    red_mean, green_mean, blue_mean = [float(np.mean(image[:, :, i])) for i in range(3)]
+    _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    contours, _ = cv2.findContours(binary.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if contours:
+        contour = max(contours, key=cv2.contourArea)
+        area = cv2.contourArea(contour)
+        perimeter = cv2.arcLength(contour, True)
+    else:
+        area = perimeter = 0
+    return np.array([[
+        red_mean, green_mean, blue_mean, area, perimeter,
+        float(np.mean(gray)), float(np.std(gray)),
+    ]], dtype=np.float64)
+
+
+def normalize_to_uint8(array):
+    return cv2.normalize(array, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+
+
+def metric_card(label, value, foot=""):
+    st.markdown(
+        f'<div class="metric-card"><div class="metric-label">{label}</div>'
+        f'<div class="metric-value">{value}</div><div class="metric-foot">{foot}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def section_heading(icon, title, note=""):
+    st.markdown(
+        f'<div class="section-heading"><div class="section-mark">{icon}</div>'
+        f'<h3>{title}</h3><span class="section-note">{note}</span></div>',
+        unsafe_allow_html=True,
+    )
 
 
 model, model_error = load_model()
 
 
 # ============================================================
-# 4. IMAGE PROCESSING FUNCTIONS
+# Sidebar
 # ============================================================
-
-def extract_features(image):
-
-    gray = cv2.cvtColor(image, cv2.COLOR_RGB2GRAY)
-
-    red_mean = np.mean(image[:, :, 0])
-    green_mean = np.mean(image[:, :, 1])
-    blue_mean = np.mean(image[:, :, 2])
-
-    _, binary = cv2.threshold(
-        gray, 0, 255,
-        cv2.THRESH_BINARY + cv2.THRESH_OTSU
-    )
-
-    contours, _ = cv2.findContours(
-        binary.copy(),
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE
-    )
-
-    if contours:
-        largest_contour = max(contours, key=cv2.contourArea)
-        area = cv2.contourArea(largest_contour)
-        perimeter = cv2.arcLength(largest_contour, True)
-    else:
-        area = 0
-        perimeter = 0
-
-    texture_mean = np.mean(gray)
-    texture_std = np.std(gray)
-
-    features = np.array([[
-        red_mean,
-        green_mean,
-        blue_mean,
-        area,
-        perimeter,
-        texture_mean,
-        texture_std
-    ]], dtype=np.float64)
-
-    return features
-
-
-def get_class_label(value):
-
-    if isinstance(value, (str, np.str_)):
-        return str(value)
-
-    try:
-        index = int(value)
-
-        if 0 <= index < len(CLASS_NAMES):
-            return CLASS_NAMES[index]
-
-    except (ValueError, TypeError):
-        pass
-
-    return str(value)
-
-
-def create_histogram_dataframe(image):
-
-    histogram = cv2.calcHist([image], [0], None, [256], [0, 256])
-
-    return pd.DataFrame({
-        "Pixel Intensity": range(256),
-        "Pixel Count": histogram.flatten()
-    })
-
-
-def create_rgb_histogram_dataframe(image):
-
-    red = cv2.calcHist([image], [0], None, [256], [0, 256])
-    green = cv2.calcHist([image], [1], None, [256], [0, 256])
-    blue = cv2.calcHist([image], [2], None, [256], [0, 256])
-
-    return pd.DataFrame({
-        "Pixel Intensity": range(256),
-        "Red": red.flatten(),
-        "Green": green.flatten(),
-        "Blue": blue.flatten()
-    })
-
-
-def normalize_to_uint8(array):
-
-    return cv2.normalize(
-        array, None, 0, 255, cv2.NORM_MINMAX
-    ).astype(np.uint8)
-
-
-# ============================================================
-# 5. SIDEBAR
-# ============================================================
-
 with st.sidebar:
-
-    st.title("🍎 FruitVision AI")
-
-    st.write("Image Processing & Classification")
-
-    st.divider()
-
-    st.subheader("Project Information")
-
-    st.write("**Domain:** Digital Image Processing")
-    st.write("**Dataset:** Fruits-360")
-    st.write("**Classes:** 8 Fruit Categories")
-    st.write("**Algorithm:** Random Forest")
-    st.write("**Image Size:** 128 × 128")
-
-    st.divider()
-
-    st.subheader("Project Modules")
-
-    st.write("1. Image Acquisition")
-    st.write("2. Image Preprocessing")
-    st.write("3. Colour Space Analysis")
-    st.write("4. Histogram and Enhancement")
-    st.write("5. Filtering and Sharpening")
-    st.write("6. Edge Detection")
-    st.write("7. Image Segmentation")
-    st.write("8. Morphological Operations")
-    st.write("9. Frequency Domain Analysis")
-    st.write("10. Image Compression")
-    st.write("11. Feature Extraction")
-    st.write("12. Fruit Classification")
-
-    st.divider()
-
-    st.subheader("Model Status")
-
-    if model is not None:
-        st.success("Classification model loaded.")
-    else:
-        st.error("Classification model unavailable.")
-
-    st.divider()
-
-    st.caption(
-        "FruitVision AI | Educational Digital Image Processing Project"
+    st.markdown(
+        '<div class="brand-mark"><div class="brand-icon">🍊</div>'
+        '<div class="brand-name">FruitVision AI</div></div>'
+        '<div class="brand-caption">IMAGE INTELLIGENCE LAB</div>',
+        unsafe_allow_html=True,
     )
+    st.markdown('<div class="side-label">Workspace</div>', unsafe_allow_html=True)
+    st.markdown('<div class="side-module"><span class="side-dot"></span>Image analysis</div>', unsafe_allow_html=True)
+    st.markdown('<div class="side-module"><span class="side-dot"></span>Feature extraction</div>', unsafe_allow_html=True)
+    st.markdown('<div class="side-module"><span class="side-dot"></span>Fruit classification</div>', unsafe_allow_html=True)
+    st.markdown('<div class="side-label">Analysis modules</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="side-note">Colour &amp; histograms · Enhancement &amp; filters · '
+        'Edges &amp; contours · Segmentation · Morphology · Frequency domain · '
+        'Compression · Machine learning</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown('<div class="side-label">Project setup</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="side-note">Dataset&nbsp;&nbsp; Fruits-360<br>Categories&nbsp;&nbsp; 8<br>'
+        'Classifier&nbsp;&nbsp; Random Forest<br>Input size&nbsp;&nbsp; 128 × 128 px</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown('<div class="side-label">Classifier</div>', unsafe_allow_html=True)
+    if model is not None:
+        st.markdown('<div class="side-status"><span class="status-dot"></span>Model ready</div>', unsafe_allow_html=True)
+    else:
+        st.warning("Model file unavailable. Image analysis remains available.")
+    st.markdown('<div class="side-label">Fruit classes</div>', unsafe_allow_html=True)
+    st.caption("Apple · Banana · Orange · Peach · Pear · Strawberry · Cherry · Avocado")
 
 
 # ============================================================
-# 6. HOME PAGE
+# Main dashboard header
 # ============================================================
-
-# ---------- Hero ----------
-
-st.markdown("""
-<div class="hero">
-<div class="hero-badge">🍎 DIGITAL IMAGE PROCESSING PROJECT</div>
-<h1 class="hero-title">Fruit<span>Vision</span> AI</h1>
-<p class="hero-subtitle">
-An intelligent image analysis platform that applies twelve digital image
-processing techniques and a Random Forest classifier to identify fruit
-from a single photograph.
-</p>
-</div>
-""", unsafe_allow_html=True)
-
-# ---------- Stats ----------
-
-stat1, stat2, stat3, stat4 = st.columns(4)
-
-stats = [
-    (stat1, "12", "Processing Modules"),
-    (stat2, "8", "Fruit Categories"),
-    (stat3, "7", "Extracted Features"),
-    (stat4, "128×128", "Processing Resolution"),
-]
-
-for column, number, label in stats:
-    with column:
-        st.markdown(
-            f"""
-<div class="stat-card">
-<div class="stat-number">{number}</div>
-<div class="stat-label">{label}</div>
-</div>
-""",
-            unsafe_allow_html=True
-        )
-
-# ---------- Capabilities ----------
-
-st.markdown("""
-<div class="section-title">What FruitVision Can Do</div>
-<div class="section-sub">
-A complete image analysis workflow, from raw pixels to a final prediction.
-</div>
-""", unsafe_allow_html=True)
-
-features_list = [
-    ("🎨", "Colour Analysis",
-     "Inspect RGB channels, HSV colour space and grayscale histograms."),
-    ("✨", "Enhancement & Filtering",
-     "Histogram equalisation, Gaussian and median filters, and sharpening."),
-    ("🔍", "Edge & Contour Detection",
-     "Canny edges, contour extraction and shape circularity measurement."),
-    ("🧩", "Segmentation & Morphology",
-     "Otsu, binary and adaptive thresholding with opening, closing, erosion and dilation."),
-    ("📊", "Frequency Domain",
-     "DFT magnitude spectrum with low-pass and high-pass filtering."),
-    ("🤖", "ML Classification",
-     "Random Forest prediction with per-class confidence scores and downloadable report."),
-]
-
-row1 = st.columns(3)
-row2 = st.columns(3)
-
-for column, (icon, title, text) in zip(row1 + row2, features_list):
-    with column:
-        st.markdown(
-            f"""
-<div class="feature-card">
-<div class="feature-icon">{icon}</div>
-<div class="feature-title">{title}</div>
-<div class="feature-text">{text}</div>
-</div>
-""",
-            unsafe_allow_html=True
-        )
-    
-# ---------- How it works ----------
-
-st.markdown("""
-<div class="section-title">How It Works</div>
-<div class="section-sub">Three simple steps to analyse any fruit image.</div>
-""", unsafe_allow_html=True)
-
-how1, how2, how3 = st.columns(3)
-
-how_steps = [
-    (how1, "1", "Provide an Image",
-     "Upload your own photo or pick one of the built-in samples."),
-    (how2, "2", "Explore the Analysis",
-     "Review every processing stage, metric and chart generated."),
-    (how3, "3", "Predict the Fruit",
-     "Run the trained model and download the prediction report."),
-]
-
-for column, number, title, text in how_steps:
-    with column:
-        st.markdown(
-            f"""
-<div class="step-card">
-<div class="step-number">{number}</div>
-<div>
-<div class="step-text">{title}</div>
-<div class="step-desc">{text}</div>
-</div>
-</div>
-""",
-            unsafe_allow_html=True
-        )
-
-
-# ============================================================
-# 7. IMAGE ACQUISITION
-# ============================================================
-
-st.header("📤 Image Acquisition")
-
-image_source = st.radio(
-    "Choose Image Source",
-    [
-        "Upload Your Own Image",
-        "Choose Sample Image"
-    ],
-    horizontal=True
+st.markdown(
+    '<div class="top-row"><div><div class="page-kicker">✦ DIGITAL IMAGE PROCESSING</div>'
+    '<div class="page-title">Fruit<span>Vision</span> dashboard</div>'
+    '<p class="page-subtitle">Explore colour, shape, texture and frequency insights, then classify a fruit image with your trained model.</p>'
+    '</div><div class="top-chip">●&nbsp; Local analysis workspace</div></div>',
+    unsafe_allow_html=True,
 )
 
+m1, m2, m3, m4 = st.columns(4)
+with m1:
+    metric_card("Processing modules", "12", "One image, a complete lab")
+with m2:
+    metric_card("Fruit categories", "08", "Fruits-360 classes")
+with m3:
+    metric_card("Image features", "07", "Colour, shape & texture")
+with m4:
+    metric_card("Model input", "128²", "Standardized pixels")
+
+section_heading("📥", "Start an analysis", "Upload a photo or choose a built-in sample")
+source_col, preview_col = st.columns([1.35, 0.85], gap="large")
 selected_image = None
-image_name = "Fruit Image"
+image_name = "Fruit image"
 
-if image_source == "Upload Your Own Image":
-
-    uploaded_file = st.file_uploader(
-        "Upload a fruit image",
-        type=["jpg", "jpeg", "png"]
+with source_col:
+    st.markdown('<div class="source-title">Choose your image</div><div class="source-help">JPG, JPEG or PNG · Your image is processed locally by this app.</div>', unsafe_allow_html=True)
+    image_source = st.radio(
+        "Image source",
+        ["Upload image", "Use a sample"],
+        horizontal=True,
+        label_visibility="collapsed",
     )
-
-    if uploaded_file is not None:
-
-        try:
-            selected_image = Image.open(uploaded_file).convert("RGB")
-            image_name = uploaded_file.name
-
-        except Exception as error:
-            st.error(f"Unable to open image: {error}")
-
-else:
-
-    selected_sample = st.selectbox(
-        "Select a Fruit Sample",
-        CLASS_NAMES
-    )
-
-    sample_path = SAMPLE_DIR / SAMPLE_FILES[selected_sample]
-
-    if sample_path.exists():
-
-        try:
-            selected_image = Image.open(sample_path).convert("RGB")
-            image_name = selected_sample
-
-            st.image(
-                selected_image,
-                caption=selected_sample,
-                width=220
-            )
-
-        except Exception as error:
-            st.error(f"Unable to open sample image: {error}")
-
+    if image_source == "Upload image":
+        uploaded_file = st.file_uploader("Drop an image here or browse files", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
+        if uploaded_file is not None:
+            try:
+                selected_image = Image.open(uploaded_file).convert("RGB")
+                image_name = uploaded_file.name
+            except Exception as error:
+                st.error(f"This image could not be opened: {error}")
     else:
-        st.error(f"Sample image not found: {sample_path}")
+        selected_sample = st.selectbox("Choose a fruit sample", CLASS_NAMES, label_visibility="collapsed")
+        sample_path = SAMPLE_DIR / SAMPLE_FILES[selected_sample]
+        if sample_path.exists():
+            try:
+                selected_image = Image.open(sample_path).convert("RGB")
+                image_name = selected_sample
+            except Exception as error:
+                st.error(f"This sample could not be opened: {error}")
+        else:
+            st.info(f"Sample image not found: {sample_path}")
+
+with preview_col:
+    if selected_image is not None:
+        st.markdown('<div class="result-label">Selected image</div>', unsafe_allow_html=True)
+        st.image(selected_image, use_container_width=True)
+        st.markdown(f'<div class="image-meta">{html.escape(image_name)} &nbsp;·&nbsp; {selected_image.size[0]} × {selected_image.size[1]} px</div>', unsafe_allow_html=True)
+    else:
+        st.markdown('<div class="empty-state"><div class="empty-icon">🍃</div><strong>Your analysis starts here</strong><br>Choose an image to reveal its visual profile and processing results.</div>', unsafe_allow_html=True)
 
 
 # ============================================================
-# 8. IMAGE PROCESSING
+# Image processing and analysis workspace
 # ============================================================
-
 if selected_image is not None:
-
     try:
-
         original_width, original_height = selected_image.size
-
-        image = selected_image.resize(
-            IMAGE_SIZE,
-            Image.Resampling.LANCZOS
-        )
-
+        image = selected_image.resize(IMAGE_SIZE, Image.Resampling.LANCZOS)
         image_array = np.array(image)
-
         gray = cv2.cvtColor(image_array, cv2.COLOR_RGB2GRAY)
-
-        # Enhancement
         enhanced = cv2.equalizeHist(gray)
-
-        # Filtering
         gaussian_image = cv2.GaussianBlur(gray, (3, 3), 0)
         median_image = cv2.medianBlur(gray, 3)
-
-        sharpening_kernel = np.array([
-            [0, -1, 0],
-            [-1, 5, -1],
-            [0, -1, 0]
-        ])
-
+        sharpening_kernel = np.array([[0, -1, 0], [-1, 5, -1], [0, -1, 0]])
         sharpened_image = cv2.filter2D(gray, -1, sharpening_kernel)
 
-        # Thresholding and segmentation
-        _, segmented = cv2.threshold(
-            gray, 0, 255,
-            cv2.THRESH_BINARY + cv2.THRESH_OTSU
-        )
-
-        _, binary_image = cv2.threshold(
-            gray, 127, 255, cv2.THRESH_BINARY
-        )
-
-        _, inverse_image = cv2.threshold(
-            gray, 127, 255, cv2.THRESH_BINARY_INV
-        )
-
+        _, segmented = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        _, binary_image = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY)
+        _, inverse_image = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
         adaptive_image = cv2.adaptiveThreshold(
-            gray, 255,
-            cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-            cv2.THRESH_BINARY,
-            11, 2
+            gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 11, 2
         )
 
-        # Contour detection
-        contours, _ = cv2.findContours(
-            segmented.copy(),
-            cv2.RETR_EXTERNAL,
-            cv2.CHAIN_APPROX_SIMPLE
-        )
-
+        contours, _ = cv2.findContours(segmented.copy(), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         contour_image = image_array.copy()
-
-        cv2.drawContours(contour_image, contours, -1, (255, 0, 0), 1)
-
-        # Shape analysis
+        cv2.drawContours(contour_image, contours, -1, (232, 108, 72), 1)
         if contours:
             largest_contour = max(contours, key=cv2.contourArea)
-            cell_area = cv2.contourArea(largest_contour)
-            cell_perimeter = cv2.arcLength(largest_contour, True)
+            cell_area = float(cv2.contourArea(largest_contour))
+            cell_perimeter = float(cv2.arcLength(largest_contour, True))
         else:
-            cell_area = 0
-            cell_perimeter = 0
+            cell_area = cell_perimeter = 0.0
+        circularity = (4 * np.pi * cell_area / (cell_perimeter ** 2)) if cell_perimeter > 0 else 0.0
+        texture_mean = float(np.mean(gray))
+        texture_std = float(np.std(gray))
+        texture_variance = float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
-        if cell_perimeter > 0:
-            circularity = (4 * np.pi * cell_area) / (cell_perimeter ** 2)
-        else:
-            circularity = 0
-
-        # Texture analysis
-        texture_mean = np.mean(gray)
-        texture_std = np.std(gray)
-        texture_variance = cv2.Laplacian(gray, cv2.CV_64F).var()
-
-        # Morphological operations
         kernel = np.ones((3, 3), np.uint8)
-
         opening = cv2.morphologyEx(segmented, cv2.MORPH_OPEN, kernel)
         closing = cv2.morphologyEx(segmented, cv2.MORPH_CLOSE, kernel)
         erosion = cv2.erode(segmented, kernel, iterations=1)
         dilation = cv2.dilate(segmented, kernel, iterations=1)
-
-        # Edge detection
         edges = cv2.Canny(enhanced, 50, 150)
 
-        # Frequency domain analysis
         dft = cv2.dft(np.float32(gray), flags=cv2.DFT_COMPLEX_OUTPUT)
-
         dft_shift = np.fft.fftshift(dft, axes=(0, 1))
-
-        magnitude_spectrum = 20 * np.log(
-            cv2.magnitude(dft_shift[:, :, 0], dft_shift[:, :, 1]) + 1
-        )
-
+        magnitude_spectrum = 20 * np.log(cv2.magnitude(dft_shift[:, :, 0], dft_shift[:, :, 1]) + 1)
         magnitude_spectrum = normalize_to_uint8(magnitude_spectrum)
-
-        # Low-pass and high-pass filtering
         rows, cols = gray.shape
-        crow = rows // 2
-        ccol = cols // 2
-
+        crow, ccol = rows // 2, cols // 2
         mask = np.zeros((rows, cols, 2), np.uint8)
         mask[crow - 5:crow + 5, ccol - 5:ccol + 5] = 1
+        low_pass_result = cv2.idft(np.fft.ifftshift(dft_shift * mask, axes=(0, 1)))
+        low_pass_image = normalize_to_uint8(cv2.magnitude(low_pass_result[:, :, 0], low_pass_result[:, :, 1]))
+        high_pass_result = cv2.idft(np.fft.ifftshift(dft_shift * (1 - mask), axes=(0, 1)))
+        high_pass_image = normalize_to_uint8(cv2.magnitude(high_pass_result[:, :, 0], high_pass_result[:, :, 1]))
 
-        low_pass = dft_shift * mask
-
-        low_pass_result = cv2.idft(
-            np.fft.ifftshift(low_pass, axes=(0, 1))
-        )
-
-        low_pass_image = normalize_to_uint8(
-            cv2.magnitude(
-                low_pass_result[:, :, 0],
-                low_pass_result[:, :, 1]
-            )
-        )
-
-        high_pass = dft_shift * (1 - mask)
-
-        high_pass_result = cv2.idft(
-            np.fft.ifftshift(high_pass, axes=(0, 1))
-        )
-
-        high_pass_image = normalize_to_uint8(
-            cv2.magnitude(
-                high_pass_result[:, :, 0],
-                high_pass_result[:, :, 1]
-            )
-        )
-
-        # Image compression
-        resized_image = cv2.resize(
-            image_array, (224, 224),
-            interpolation=cv2.INTER_CUBIC
-        )
-
-        success_jpeg, jpeg_encoded = cv2.imencode(
-            ".jpg", resized_image,
-            [cv2.IMWRITE_JPEG_QUALITY, 90]
-        )
-
+        resized_image = cv2.resize(image_array, (224, 224), interpolation=cv2.INTER_CUBIC)
+        success_jpeg, jpeg_encoded = cv2.imencode(".jpg", resized_image, [cv2.IMWRITE_JPEG_QUALITY, 90])
         success_png, png_encoded = cv2.imencode(".png", resized_image)
-
         if not success_jpeg or not success_png:
             raise ValueError("Image compression failed.")
+        jpeg_size, png_size = len(jpeg_encoded), len(png_encoded)
 
-        jpeg_size = len(jpeg_encoded)
-        png_size = len(png_encoded)
-
-        # Histograms
-        histogram_df = create_histogram_dataframe(gray)
-        rgb_hist_df = create_rgb_histogram_dataframe(image_array)
-
-        # HSV colour space
         hsv_image = cv2.cvtColor(image_array, cv2.COLOR_RGB2HSV)
         hsv_display = cv2.cvtColor(hsv_image, cv2.COLOR_HSV2RGB)
-
-        # Feature extraction
         features = extract_features(image_array)
-
         feature_names = [
-            "Red Mean",
-            "Green Mean",
-            "Blue Mean",
-            "Area",
-            "Perimeter",
-            "Texture Mean",
-            "Texture Standard Deviation"
+            "Red mean", "Green mean", "Blue mean", "Area", "Perimeter",
+            "Texture mean", "Texture standard deviation",
         ]
-
         feature_values = features.flatten()
+        feature_df = pd.DataFrame({"Feature": feature_names, "Extracted value": np.round(feature_values, 4)})
 
-        # ====================================================
-        # IMAGE PROCESSING RESULTS
-        # ====================================================
+        section_heading("✦", "Analysis results", f"{image_name} · normalized to 128 × 128 px")
+        tab_overview, tab_colour, tab_processing, tab_shape, tab_frequency, tab_prediction = st.tabs(
+            ["Overview", "Colour & tone", "Image processing", "Shape & texture", "Frequency & export", "Classification"]
+        )
 
-        st.divider()
+        with tab_overview:
+            overview_cols = st.columns(4)
+            with overview_cols[0]:
+                metric_card("Detected contours", f"{len(contours)}", "Otsu segmentation")
+            with overview_cols[1]:
+                metric_card("Largest area", f"{cell_area:.0f}", "Pixels at model resolution")
+            with overview_cols[2]:
+                metric_card("Circularity", f"{circularity:.3f}", "Shape descriptor")
+            with overview_cols[3]:
+                metric_card("Image dimensions", f"{original_width} × {original_height}", "Original photo")
+            section_heading("🖼️", "Before and after", "Core preprocessing stages")
+            image_cols = st.columns(4, gap="medium")
+            for col, label, result in zip(
+                image_cols,
+                ["Original", "Grayscale", "Equalized", "Segmented"],
+                [image_array, gray, enhanced, segmented],
+            ):
+                with col:
+                    st.markdown(f'<div class="result-label">{label}</div>', unsafe_allow_html=True)
+                    st.image(result, use_container_width=True)
+            st.caption("The uploaded image is resized to 128 × 128 pixels for analysis. The original dimensions are retained above.")
 
-        st.header("🖼️ Image Processing Results")
+        with tab_colour:
+            section_heading("🎨", "Colour profile", "RGB channels, grayscale distribution and HSV representation")
+            rgb_hist = {"Pixel intensity": range(256)}
+            channel_colours = [("Red", 0), ("Green", 1), ("Blue", 2)]
+            for channel_name, channel_index in channel_colours:
+                rgb_hist[channel_name] = cv2.calcHist([image_array], [channel_index], None, [256], [0, 256]).flatten()
+            rgb_hist_df = pd.DataFrame(rgb_hist)
+            gray_hist_df = pd.DataFrame({
+                "Pixel intensity": range(256),
+                "Pixel count": cv2.calcHist([gray], [0], None, [256], [0, 256]).flatten(),
+            })
+            colour_left, colour_right = st.columns(2, gap="large")
+            with colour_left:
+                st.markdown("**RGB channel distribution**")
+                st.line_chart(rgb_hist_df, x="Pixel intensity", y=["Red", "Green", "Blue"], color=["#de705b", "#6eaa6a", "#6a8bc1"], height=290)
+            with colour_right:
+                st.markdown("**Grayscale intensity**")
+                st.line_chart(gray_hist_df, x="Pixel intensity", y="Pixel count", color="#4f8d63", height=290)
+            st.markdown("**HSV colour-space view**")
+            st.image(hsv_display, caption="HSV image converted back to RGB for display", width=260)
 
-        col1, col2, col3, col4 = st.columns(4)
+        with tab_processing:
+            section_heading("🧪", "Processing stages", "Filtering, edges, segmentation and morphology")
+            st.markdown("**Filters and edge detection**")
+            process_cols = st.columns(4)
+            for col, label, result in zip(
+                process_cols,
+                ["Gaussian blur", "Median filter", "Sharpened", "Canny edges"],
+                [gaussian_image, median_image, sharpened_image, edges],
+            ):
+                with col:
+                    st.markdown(f'<div class="result-label">{label}</div>', unsafe_allow_html=True)
+                    st.image(result, use_container_width=True)
+            st.markdown("**Thresholding**")
+            threshold_cols = st.columns(3)
+            for col, label, result in zip(
+                threshold_cols,
+                ["Binary", "Inverse binary", "Adaptive Gaussian"],
+                [binary_image, inverse_image, adaptive_image],
+            ):
+                with col:
+                    st.markdown(f'<div class="result-label">{label}</div>', unsafe_allow_html=True)
+                    st.image(result, use_container_width=True)
+            st.markdown("**Contour detection and morphology**")
+            morph_cols = st.columns(5)
+            for col, label, result in zip(
+                morph_cols,
+                ["Contours", "Opening", "Closing", "Erosion", "Dilation"],
+                [contour_image, opening, closing, erosion, dilation],
+            ):
+                with col:
+                    st.markdown(f'<div class="result-label">{label}</div>', unsafe_allow_html=True)
+                    st.image(result, use_container_width=True)
+            st.caption(f"Detected {len(contours)} external contour(s) after Otsu thresholding.")
 
-        with col1:
-            st.markdown("**Original Image**")
-            st.image(image_array, width="stretch")
-
-        with col2:
-            st.markdown("**Grayscale Image**")
-            st.image(gray, width="stretch")
-
-        with col3:
-            st.markdown("**Enhanced Image**")
-            st.image(enhanced, width="stretch")
-
-        with col4:
-            st.markdown("**Segmented Image**")
-            st.image(segmented, width="stretch")
-
-        # Edge detection
-        st.markdown("### 🔍 Edge Detection Result")
-
-        edge_col1, edge_col2, edge_col3 = st.columns([1, 2, 1])
-
-        with edge_col2:
-            st.image(edges, caption="Canny Edge Detection", width=300)
-
-        # Frequency domain
-        st.markdown("### 📊 Frequency Domain Analysis")
-
-        freq_col1, freq_col2, freq_col3 = st.columns([1, 2, 1])
-
-        with freq_col2:
-            st.image(
-                magnitude_spectrum,
-                caption="DFT Magnitude Spectrum",
-                width=300
-            )
-
-        # Frequency filtering
-        st.markdown("### 🎚️ Frequency Filtering")
-
-        filter_col1, filter_col2 = st.columns(2)
-
-        with filter_col1:
-            st.image(low_pass_image, caption="Low-Pass Filter", width=300)
-
-        with filter_col2:
-            st.image(high_pass_image, caption="High-Pass Filter", width=300)
-
-        # Image compression
-        st.markdown("### 📦 Image Compression")
-
-        comp_col1, comp_col2 = st.columns(2)
-
-        with comp_col1:
-            st.metric("JPEG File Size", f"{jpeg_size} bytes")
-            st.caption("JPEG uses lossy compression.")
-
-        with comp_col2:
-            st.metric("PNG File Size", f"{png_size} bytes")
-            st.caption("PNG uses lossless compression.")
-
-        st.markdown("#### 📥 Download Compressed Images")
-
-        download_col1, download_col2 = st.columns(2)
-
-        with download_col1:
+        with tab_shape:
+            section_heading("📐", "Shape & texture", "Seven extracted inputs used by the classifier")
+            shape_cols = st.columns(3)
+            with shape_cols[0]:
+                st.metric("Largest contour area", f"{cell_area:.2f} px²")
+            with shape_cols[1]:
+                st.metric("Contour perimeter", f"{cell_perimeter:.2f} px")
+            with shape_cols[2]:
+                st.metric("Shape circularity", f"{circularity:.4f}")
+            texture_cols = st.columns(3)
+            with texture_cols[0]:
+                st.metric("Mean intensity", f"{texture_mean:.2f}")
+            with texture_cols[1]:
+                st.metric("Intensity deviation", f"{texture_std:.2f}")
+            with texture_cols[2]:
+                st.metric("Laplacian variance", f"{texture_variance:.2f}")
+            st.markdown("**Extracted feature values**")
+            st.dataframe(feature_df, use_container_width=True, hide_index=True)
+            feature_chart_df = pd.DataFrame({"Feature": feature_names, "Value": feature_values})
+            st.bar_chart(feature_chart_df, x="Feature", y="Value", color="#4f8d63", height=300)
             st.download_button(
-                label="Download JPEG",
-                data=jpeg_encoded.tobytes(),
-                file_name="compressed_fruit.jpg",
-                mime="image/jpeg"
+                "Download feature data (CSV)",
+                data=feature_df.to_csv(index=False).encode("utf-8"),
+                file_name="fruit_features.csv",
+                mime="text/csv",
             )
 
-        with download_col2:
-            st.download_button(
-                label="Download PNG",
-                data=png_encoded.tobytes(),
-                file_name="compressed_fruit.png",
-                mime="image/png"
-            )
-
-        st.caption(
-            "The downloaded images are resized to 224 × 224 pixels. "
-            "Resizing does not create additional image detail."
-        )
-
-        # Grayscale histogram
-        st.markdown("### 📊 Grayscale Histogram")
-
-        st.line_chart(
-            histogram_df,
-            x="Pixel Intensity",
-            y="Pixel Count",
-            height=300,
-            color="#14B8A6"
-        )
-
-        # RGB histogram
-        st.markdown("### 🌈 RGB Colour Channel Analysis")
-
-        st.line_chart(
-            rgb_hist_df,
-            x="Pixel Intensity",
-            y=["Red", "Green", "Blue"],
-            height=300,
-            color=["#EF4444", "#22C55E", "#3B82F6"]
-        )
-
-        # HSV
-        st.markdown("### 🎨 HSV Colour Space Analysis")
-
-        hsv_col1, hsv_col2, hsv_col3 = st.columns([1, 2, 1])
-
-        with hsv_col2:
-            st.image(
-                hsv_display,
-                caption="HSV Colour Space Representation",
-                width=300
-            )
-
-        # Morphological operations
-        st.markdown("### 🧩 Morphological Operations")
-
-        morph_col1, morph_col2 = st.columns(2)
-
-        with morph_col1:
-            st.image(opening, caption="Morphological Opening", width=250)
-
-        with morph_col2:
-            st.image(closing, caption="Morphological Closing", width=250)
-
-        morph_col3, morph_col4 = st.columns(2)
-
-        with morph_col3:
-            st.image(erosion, caption="Erosion", width=250)
-
-        with morph_col4:
-            st.image(dilation, caption="Dilation", width=250)
-
-        # Image filtering
-        st.markdown("### 🖼️ Image Filtering")
-
-        filter1_col1, filter1_col2 = st.columns(2)
-
-        with filter1_col1:
-            st.image(gaussian_image, caption="Gaussian Blur", width=250)
-
-        with filter1_col2:
-            st.image(median_image, caption="Median Filtering", width=250)
-
-        # Image sharpening
-        st.markdown("### ✨ Image Sharpening")
-
-        sharp_col1, sharp_col2, sharp_col3 = st.columns([1, 2, 1])
-
-        with sharp_col2:
-            st.image(
-                sharpened_image,
-                caption="Sharpened Fruit Image",
-                width=300
-            )
-
-        # Thresholding
-        st.markdown("### ⚫ Thresholding Techniques")
-
-        threshold_col1, threshold_col2, threshold_col3 = st.columns(3)
-
-        with threshold_col1:
-            st.image(binary_image, caption="Binary Thresholding", width=200)
-
-        with threshold_col2:
-            st.image(inverse_image, caption="Inverse Thresholding", width=200)
-
-        with threshold_col3:
-            st.image(adaptive_image, caption="Adaptive Thresholding", width=200)
-
-        # Contour detection
-        st.markdown("### 🔴 Contour Detection")
-
-        contour_col1, contour_col2, contour_col3 = st.columns([1, 2, 1])
-
-        with contour_col2:
-            st.image(
-                contour_image,
-                caption="Detected Fruit Contours",
-                width=300
-            )
-
-        st.metric("Number of Contours Detected", len(contours))
-
-        # Shape analysis
-        st.markdown("### 📐 Shape Analysis")
-
-        shape_col1, shape_col2 = st.columns(2)
-
-        with shape_col1:
-            st.metric("Largest Contour Area", f"{cell_area:.2f} pixels")
-
-        with shape_col2:
-            st.metric("Contour Perimeter", f"{cell_perimeter:.2f} pixels")
-
-        st.metric("Shape Circularity", f"{circularity:.4f}")
-
-        # Texture analysis
-        st.markdown("### 🔬 Texture Analysis")
-
-        texture_col1, texture_col2, texture_col3 = st.columns(3)
-
-        with texture_col1:
-            st.metric("Mean Intensity", f"{texture_mean:.2f}")
-
-        with texture_col2:
-            st.metric("Intensity Standard Deviation", f"{texture_std:.2f}")
-
-        with texture_col3:
-            st.metric("Laplacian Variance", f"{texture_variance:.2f}")
-
-        # ====================================================
-        # IMAGE INFORMATION
-        # ====================================================
-
-        st.divider()
-
-        st.header("📊 Image Information")
-
-        info_col1, info_col2, info_col3 = st.columns(3)
-
-        info_col1.metric("Original Width", f"{original_width} px")
-        info_col2.metric("Original Height", f"{original_height} px")
-        info_col3.metric("Processing Size", "128 × 128 px")
-
-        st.write(f"**Selected Image:** {image_name}")
-        st.write("**Colour Channels:** 3 (RGB)")
-
-        # ====================================================
-        # FEATURE EXTRACTION
-        # ====================================================
-
-        st.divider()
-
-        st.header("🔍 Feature Extraction")
-
-        feature_df = pd.DataFrame({
-            "Feature": feature_names,
-            "Extracted Value": np.round(feature_values, 4)
-        })
-
-        st.dataframe(
-            feature_df,
-            use_container_width=True,
-            hide_index=True
-        )
-
-        feature_chart_df = pd.DataFrame({
-            "Feature": feature_names,
-            "Value": feature_values
-        })
-
-        st.bar_chart(
-            feature_chart_df,
-            x="Feature",
-            y="Value",
-            height=350,
-            color="#14B8A6"
-        )
-
-        feature_csv = feature_df.to_csv(index=False).encode("utf-8")
-
-        st.download_button(
-            "Download Extracted Features",
-            data=feature_csv,
-            file_name="fruit_features.csv",
-            mime="text/csv"
-        )
-
-        # ====================================================
-        # FRUIT CLASSIFICATION
-        # ====================================================
-
-        st.divider()
-
-        st.header("🤖 Fruit Classification")
-
-        st.write(
-            "Use the trained Random Forest model to identify "
-            "the fruit category from the extracted image features."
-        )
-
-        if model is None:
-
-            st.error(
-                "Classification is currently unavailable because "
-                "the trained model could not be loaded."
-            )
-
-            if model_error:
-                st.caption(f"Model loading information: {model_error}")
-
-        else:
-
-            if st.button("Predict Fruit Type", type="primary"):
-
-                try:
-
-                    prediction = model.predict(features)[0]
-
-                    predicted_class = get_class_label(prediction)
-
-                    st.success(f"Predicted Fruit Type: {predicted_class}")
-
-                    if hasattr(model, "predict_proba"):
-
-                        probabilities = model.predict_proba(features)[0]
-
-                        model_classes = getattr(model, "classes_", None)
-
-                        if model_classes is None:
-                            score_names = CLASS_NAMES[:len(probabilities)]
-                        else:
-                            score_names = [
-                                get_class_label(value)
-                                for value in model_classes
-                            ]
-
-                        if len(score_names) != len(probabilities):
-                            score_names = [
-                                f"Class {index}"
-                                for index in range(len(probabilities))
-                            ]
-
-                        score_data = pd.DataFrame({
-                            "Fruit Type": score_names,
-                            "Model Score (%)": probabilities * 100
-                        })
-
-                        st.subheader("📈 Classification Scores")
-
-                        st.bar_chart(
-                            score_data,
-                            x="Fruit Type",
-                            y="Model Score (%)",
-                            height=400,
-                            color="#14B8A6"
-                        )
-
-                        st.subheader("Score Details")
-
-                        for name, score in zip(score_names, probabilities):
-                            st.write(f"**{name}:** {score * 100:.2f}%")
-
-                        st.subheader("📥 Download Prediction Report")
-
-                        report_data = pd.DataFrame({
-                            "Fruit Type": score_names,
-                            "Model Score (%)": np.round(
-                                probabilities * 100, 2
+        with tab_frequency:
+            section_heading("〰️", "Frequency domain", "Fourier transform and filtered image views")
+            frequency_cols = st.columns(3)
+            for col, label, result in zip(
+                frequency_cols,
+                ["Magnitude spectrum", "Low-pass filter", "High-pass filter"],
+                [magnitude_spectrum, low_pass_image, high_pass_image],
+            ):
+                with col:
+                    st.markdown(f'<div class="result-label">{label}</div>', unsafe_allow_html=True)
+                    st.image(result, use_container_width=True)
+            st.divider()
+            st.markdown("**Compressed image exports**")
+            export_cols = st.columns(2)
+            with export_cols[0]:
+                st.metric("JPEG · quality 90", f"{jpeg_size:,} bytes")
+                st.download_button("Download JPEG", data=jpeg_encoded.tobytes(), file_name="compressed_fruit.jpg", mime="image/jpeg", use_container_width=True)
+            with export_cols[1]:
+                st.metric("PNG · lossless", f"{png_size:,} bytes")
+                st.download_button("Download PNG", data=png_encoded.tobytes(), file_name="compressed_fruit.png", mime="image/png", use_container_width=True)
+            st.caption("Exported images are resized to 224 × 224 pixels; upscaling does not add image detail.")
+
+        with tab_prediction:
+            section_heading("🤖", "Fruit classification", "Run the trained Random Forest model")
+            if model is None:
+                st.warning("Classification is unavailable because the trained model could not be loaded.")
+                if model_error:
+                    st.caption(f"Model status: {model_error}")
+            else:
+                st.markdown('<div class="prediction-card"><div class="prediction-label">Ready to classify</div><div class="prediction-value">Run an analysis on this image</div></div>', unsafe_allow_html=True)
+                if st.button("Classify this fruit", type="primary", use_container_width=True):
+                    try:
+                        prediction = model.predict(features)[0]
+                        predicted_class = get_class_label(prediction)
+                        st.success(f"Predicted fruit: {predicted_class}")
+                        if hasattr(model, "predict_proba"):
+                            probabilities = model.predict_proba(features)[0]
+                            model_classes = getattr(model, "classes_", None)
+                            score_names = [get_class_label(value) for value in model_classes] if model_classes is not None else CLASS_NAMES[:len(probabilities)]
+                            if len(score_names) != len(probabilities):
+                                score_names = [f"Class {index}" for index in range(len(probabilities))]
+                            score_df = pd.DataFrame({"Fruit type": score_names, "Model score (%)": probabilities * 100})
+                            st.markdown("**Model scores**")
+                            st.bar_chart(score_df, x="Fruit type", y="Model score (%)", color="#4f8d63", height=330)
+                            report_df = pd.DataFrame({
+                                "Predicted fruit": [predicted_class] * len(score_names),
+                                "Fruit type": score_names,
+                                "Model score (%)": np.round(probabilities * 100, 2),
+                            })
+                            st.download_button(
+                                "Download prediction report (CSV)",
+                                data=report_df.to_csv(index=False).encode("utf-8"),
+                                file_name="fruit_prediction_report.csv",
+                                mime="text/csv",
                             )
-                        })
-
-                        report_data.insert(
-                            0, "Predicted Fruit", predicted_class
-                        )
-
-                        csv_data = report_data.to_csv(
-                            index=False
-                        ).encode("utf-8")
-
-                        st.download_button(
-                            label="Download Prediction Report",
-                            data=csv_data,
-                            file_name="fruit_prediction_report.csv",
-                            mime="text/csv"
-                        )
-
-                    else:
-
-                        st.info(
-                            "The model does not provide predict_proba(). "
-                            "Only the predicted fruit category is available."
-                        )
-
-                    st.info(
-                        "Prediction generated using the trained "
-                        "Random Forest classification model."
-                    )
-
-                    st.caption(
-                        "The model classifies images into the eight "
-                        "categories used during training. Predictions "
-                        "for other fruit categories may be unreliable."
-                    )
-
-                except Exception as error:
-
-                    st.error(f"Classification error: {error}")
+                        else:
+                            st.info("This model does not provide probability scores; only the predicted category is available.")
+                        st.caption("The model was trained on the eight listed categories. Predictions for other fruit types may be unreliable.")
+                    except Exception as error:
+                        st.error(f"Classification could not be completed: {error}")
 
     except Exception as error:
+        st.error(f"Image analysis could not be completed: {error}")
 
-        st.error(f"Image processing error: {error}")
-
-else:
-
-    st.info(
-        "Upload a fruit image or choose a sample image to begin analysis."
-    )
-
-
-# ============================================================
-# 9. FOOTER
-# ============================================================
-
-st.markdown("""
-<div class="footer">
-<strong>🍎 FruitVision AI</strong><br>
-AI-Based Intelligent Image Processing and Fruit Classification<br>
-Digital Image Processing Mini Project
-</div>
-""", unsafe_allow_html=True)
+st.markdown("---")
+st.markdown(
+    '<div style="text-align:center;color:#839087;font-size:12px;padding:4px 0 14px">'
+    '<strong style="color:#426a4e">FruitVision AI</strong> · Image processing and fruit classification lab'
+    '</div>',
+    unsafe_allow_html=True,
+)
