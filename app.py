@@ -1,4 +1,5 @@
 import html
+import json
 import joblib
 import cv2
 import numpy as np
@@ -20,24 +21,37 @@ st.set_page_config(
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "models" / "fruit_classification_model.pkl"
+CLASS_NAMES_PATH = BASE_DIR / "models" / "fruit_class_names.json"
 SAMPLE_DIR = BASE_DIR / "sample_images"
 IMAGE_SIZE = (128, 128)
 
-CLASS_NAMES = [
+# Used only as a fallback before the 50-class model and metadata are installed.
+LEGACY_CLASS_NAMES = [
     "Apple 10", "Banana 2", "Orange 2", "Peach 3",
     "Pear 1", "Strawberry 3", "Cherry 3", "Avocado Black 1",
 ]
+
+
+def load_class_names():
+    """Load the exact class order used when training the classifier."""
+    if CLASS_NAMES_PATH.exists():
+        try:
+            with CLASS_NAMES_PATH.open("r", encoding="utf-8") as file:
+                names = json.load(file)
+            if isinstance(names, list) and len(names) in (8, 50) and all(
+                isinstance(name, str) and name.strip() for name in names
+            ):
+                return names
+        except (OSError, json.JSONDecodeError):
+            pass
+    return LEGACY_CLASS_NAMES
+
+
+CLASS_NAMES = load_class_names()
 SAMPLE_FILES = {
-    "Apple 10": "Apple_10.png",
-    "Banana 2": "Banana_2.png",
-    "Orange 2": "Orange_2.png",
-    "Peach 3": "Peach_3.png",
-    "Pear 1": "Pear_1.png",
-    "Strawberry 3": "Strawberry_3.png",
-    "Cherry 3": "Cherry_3.png",
-    "Avocado Black 1": "Avocado_Black_1.png",
+    name: f"{name.replace(' ', '_')}.png"
+    for name in CLASS_NAMES
 }
-FRUIT_ICONS = ["🍎", "🍌", "🍊", "🍑", "🍐", "🍓", "🍒", "🥑"]
 
 
 # ============================================================
@@ -201,6 +215,17 @@ def section_heading(icon, title, note=""):
 
 model, model_error = load_model()
 
+# Avoid incorrect labels if the model and metadata are from different runs.
+if model is not None:
+    model_classes = getattr(model, "classes_", None)
+    if model_classes is not None and len(model_classes) != len(CLASS_NAMES):
+        model_error = (
+            f"Model has {len(model_classes)} classes, but "
+            f"fruit_class_names.json contains {len(CLASS_NAMES)} names. "
+            "Retrain the model and replace both files together."
+        )
+        model = None
+
 
 # ============================================================
 # Sidebar
@@ -225,7 +250,8 @@ with st.sidebar:
     )
     st.markdown('<div class="side-label">Project setup</div>', unsafe_allow_html=True)
     st.markdown(
-        '<div class="side-note">Dataset&nbsp;&nbsp; Fruits-360<br>Categories&nbsp;&nbsp; 8<br>'
+        f'<div class="side-note">Dataset&nbsp;&nbsp; Fruits-360<br>'
+        f'Categories&nbsp;&nbsp; {len(CLASS_NAMES)}<br>'
         'Classifier&nbsp;&nbsp; Random Forest<br>Input size&nbsp;&nbsp; 128 × 128 px</div>',
         unsafe_allow_html=True,
     )
@@ -235,7 +261,7 @@ with st.sidebar:
     else:
         st.warning("Model file unavailable. Image analysis remains available.")
     st.markdown('<div class="side-label">Fruit classes</div>', unsafe_allow_html=True)
-    st.caption("Apple · Banana · Orange · Peach · Pear · Strawberry · Cherry · Avocado")
+    st.caption(f"{len(CLASS_NAMES)} trained fruit classes loaded")
 
 
 # ============================================================
@@ -253,7 +279,7 @@ m1, m2, m3, m4 = st.columns(4)
 with m1:
     metric_card("Processing modules", "12", "One image, a complete lab")
 with m2:
-    metric_card("Fruit categories", "08", "Fruits-360 classes")
+    metric_card("Fruit categories", f"{len(CLASS_NAMES):02d}", "Fruits-360 classes")
 with m3:
     metric_card("Image features", "07", "Colour, shape & texture")
 with m4:
@@ -540,7 +566,7 @@ if selected_image is not None:
                             )
                         else:
                             st.info("This model does not provide probability scores; only the predicted category is available.")
-                        st.caption("The model was trained on the eight listed categories. Predictions for other fruit types may be unreliable.")
+                        st.caption(f"The model was trained on {len(CLASS_NAMES)} selected fruit classes. Predictions outside these classes may be unreliable.")
                     except Exception as error:
                         st.error(f"Classification could not be completed: {error}")
 
