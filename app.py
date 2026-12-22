@@ -321,7 +321,7 @@ with source_col:
 with preview_col:
     if selected_image is not None:
         st.markdown('<div class="result-label">Selected image</div>', unsafe_allow_html=True)
-        st.image(selected_image, use_container_width=True)
+        st.image(selected_image, width="stretch")
         st.markdown(f'<div class="image-meta">{html.escape(image_name)} &nbsp;·&nbsp; {selected_image.size[0]} × {selected_image.size[1]} px</div>', unsafe_allow_html=True)
     else:
         st.markdown('<div class="empty-state"><div class="empty-icon">🍃</div><strong>Your analysis starts here</strong><br>Choose an image to reveal its visual profile and processing results.</div>', unsafe_allow_html=True)
@@ -424,7 +424,7 @@ if selected_image is not None:
             ):
                 with col:
                     st.markdown(f'<div class="result-label">{label}</div>', unsafe_allow_html=True)
-                    st.image(result, use_container_width=True)
+                    st.image(result, width="stretch")
             st.caption("The uploaded image is resized to 128 × 128 pixels for analysis. The original dimensions are retained above.")
 
         with tab_colour:
@@ -459,7 +459,7 @@ if selected_image is not None:
             ):
                 with col:
                     st.markdown(f'<div class="result-label">{label}</div>', unsafe_allow_html=True)
-                    st.image(result, use_container_width=True)
+                    st.image(result, width="stretch")
             st.markdown("**Thresholding**")
             threshold_cols = st.columns(3)
             for col, label, result in zip(
@@ -469,7 +469,7 @@ if selected_image is not None:
             ):
                 with col:
                     st.markdown(f'<div class="result-label">{label}</div>', unsafe_allow_html=True)
-                    st.image(result, use_container_width=True)
+                    st.image(result, width="stretch")
             st.markdown("**Contour detection and morphology**")
             morph_cols = st.columns(5)
             for col, label, result in zip(
@@ -479,7 +479,7 @@ if selected_image is not None:
             ):
                 with col:
                     st.markdown(f'<div class="result-label">{label}</div>', unsafe_allow_html=True)
-                    st.image(result, use_container_width=True)
+                    st.image(result, width="stretch")
             st.caption(f"Detected {len(contours)} external contour(s) after Otsu thresholding.")
 
         with tab_shape:
@@ -499,7 +499,7 @@ if selected_image is not None:
             with texture_cols[2]:
                 st.metric("Laplacian variance", f"{texture_variance:.2f}")
             st.markdown("**Extracted feature values**")
-            st.dataframe(feature_df, use_container_width=True, hide_index=True)
+            st.dataframe(feature_df, width="stretch", hide_index=True)
             feature_chart_df = pd.DataFrame({"Feature": feature_names, "Value": feature_values})
             st.bar_chart(feature_chart_df, x="Feature", y="Value", color="#4f8d63", height=300)
             st.download_button(
@@ -519,16 +519,16 @@ if selected_image is not None:
             ):
                 with col:
                     st.markdown(f'<div class="result-label">{label}</div>', unsafe_allow_html=True)
-                    st.image(result, use_container_width=True)
+                    st.image(result, width="stretch")
             st.divider()
             st.markdown("**Compressed image exports**")
             export_cols = st.columns(2)
             with export_cols[0]:
                 st.metric("JPEG · quality 90", f"{jpeg_size:,} bytes")
-                st.download_button("Download JPEG", data=jpeg_encoded.tobytes(), file_name="compressed_fruit.jpg", mime="image/jpeg", use_container_width=True)
+                st.download_button("Download JPEG", data=jpeg_encoded.tobytes(), file_name="compressed_fruit.jpg", mime="image/jpeg", width="stretch")
             with export_cols[1]:
                 st.metric("PNG · lossless", f"{png_size:,} bytes")
-                st.download_button("Download PNG", data=png_encoded.tobytes(), file_name="compressed_fruit.png", mime="image/png", use_container_width=True)
+                st.download_button("Download PNG", data=png_encoded.tobytes(), file_name="compressed_fruit.png", mime="image/png", width="stretch")
             st.caption("Exported images are resized to 224 × 224 pixels; upscaling does not add image detail.")
 
         with tab_prediction:
@@ -539,7 +539,7 @@ if selected_image is not None:
                     st.caption(f"Model status: {model_error}")
             else:
                 st.markdown('<div class="prediction-card"><div class="prediction-label">Ready to classify</div><div class="prediction-value">Run an analysis on this image</div></div>', unsafe_allow_html=True)
-                if st.button("Classify this fruit", type="primary", use_container_width=True):
+                if st.button("Classify this fruit", type="primary", width="stretch"):
                     try:
                         prediction = model.predict(features)[0]
                         predicted_class = get_class_label(prediction)
